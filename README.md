@@ -18,10 +18,11 @@ The full command set is `dev`, `build`, `start`, `lint`, and `test`.
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local` and provide values when integrating Supabase:
+Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable anon key. These are public client-side values; never put a service-role key in the browser environment.
 
 ```text
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
 ```
+
+Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor to create the tables, profile trigger, row-level security policies, and private `campaign-media` bucket. The app expects the bucket to remain private and uses signed URLs for image display.

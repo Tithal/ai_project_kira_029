@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { sessions } from "@/app/lib/mock";
+import type { GameSession } from "@/app/lib/data";
 
-export function CampaignSearch() {
+export function CampaignSearch({ sessions }: { sessions: GameSession[] }) {
   const [query, setQuery] = useState("");
   const filtered = sessions.filter((session) =>
     `${session.title} ${session.chronicle}`.toLowerCase().includes(query.trim().toLowerCase()),
@@ -22,7 +22,7 @@ export function CampaignSearch() {
             <div>
               <p className="text-sm text-slate-500">Сесія #{session.number} · {session.date}</p>
               <h3 className="font-semibold">{session.title}</h3>
-              <p className="mt-1 text-sm text-slate-600">{session.chronicle}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{session.chronicle}</p>
             </div>
             <span className="text-violet-700">→</span>
           </div>

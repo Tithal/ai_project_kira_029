@@ -1,16 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { getPublicCampaigns } from "@/app/lib/data";
 
-const campaigns = [
-  { id: "camp-1", title: "Підземелля дракона", description: "Небезпечна подорож у спотворені землі." },
-  { id: "camp-2", title: "Тіні Кортана", description: "Політичні інтриги та таємниці магічного міста." },
-];
+type PublicCampaign = Awaited<ReturnType<typeof getPublicCampaigns>>[number];
 
 export function PublicCatalog() {
+  const [campaigns, setCampaigns] = useState<PublicCampaign[]>([]);
   const [reported, setReported] = useState<string[]>([]);
   const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    void getPublicCampaigns().then(setCampaigns).catch((loadError: unknown) => {
+      setError(loadError instanceof Error ? loadError.message : "Не вдалося завантажити каталог.");
+    }).finally(() => setLoading(false));
+  }, []);
 
   function report(id: string, reason: string) {
     if (reported.includes(id)) {
@@ -20,6 +27,9 @@ export function PublicCatalog() {
     setReported((current) => [...current, id]);
     setConfirmation(`Скаргу прийнято: ${reason}.`);
   }
+
+  if (loading) return <p className="text-slate-600">Завантаження каталогу...</p>;
+  if (error) return <p role="alert" className="text-red-600">{error}</p>;
 
   return (
     <div className="space-y-4">
@@ -40,6 +50,7 @@ export function PublicCatalog() {
           </div>
         </article>
       ))}
+      {campaigns.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-5 text-slate-600">Публічних кампаній поки немає.</p>}
     </div>
   );
 }
