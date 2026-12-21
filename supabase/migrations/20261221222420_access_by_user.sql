@@ -116,18 +116,3 @@ on public.sessions
 for insert
 to authenticated
 with check (public.is_campaign_gm(campaign_id));
-
-create or replace function public.is_campaign_member(target_campaign_id uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select exists (
-    select 1
-    from public.campaign_members cm
-    where cm.campaign_id = target_campaign_id
-      and cm.user_id = auth.uid()
-  );
-$$;
