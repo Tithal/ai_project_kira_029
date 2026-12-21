@@ -1,7 +1,3 @@
-alter table public.campaigns
-  add column if not exists owner_id uuid default auth.uid() references auth.users(id) on delete cascade,
-  add column if not exists is_public boolean not null default false;
-
 alter table public.campaigns enable row level security;
 alter table public.campaign_members enable row level security;
 alter table public.characters enable row level security;
@@ -18,7 +14,7 @@ as $$
     select 1
     from public.campaign_members cm
     where cm.campaign_id = p_campaign_id
-      and cm.profile_id = auth.uid()
+      and cm.user_id = auth.uid()
   );
 $$;
 
@@ -33,13 +29,13 @@ as $$
     select 1
     from public.campaigns c
     where c.id = p_campaign_id
-      and c.owner_id = auth.uid()
+      and c.gm_id = auth.uid()
   )
   or exists (
     select 1
     from public.campaign_members cm
     where cm.campaign_id = p_campaign_id
-      and cm.profile_id = auth.uid()
+      and cm.user_id = auth.uid()
       and cm.role = 'gm'
   );
 $$;
@@ -51,7 +47,7 @@ for select
 to authenticated
 using (
   is_public = true
-  or owner_id = auth.uid()
+  or gm_id = auth.uid()
   or public.is_campaign_member(id)
 );
 
@@ -60,21 +56,21 @@ create policy "Authenticated owner creates campaign"
 on public.campaigns
 for insert
 to authenticated
-with check (owner_id = auth.uid());
+with check (gm_id = auth.uid());
 
 drop policy if exists "Owner deletes campaign" on public.campaigns;
 create policy "Owner deletes campaign"
 on public.campaigns
 for delete
 to authenticated
-using (owner_id = auth.uid());
+using (gm_id = auth.uid());
 
 drop policy if exists "Members read same campaign" on public.campaign_members;
 create policy "Members read same campaign"
 on public.campaign_members
 for select
 to authenticated
-using (public.is_campaign_gm(campaign_id) or profile_id = auth.uid());
+using (public.is_campaign_gm(campaign_id) or user_id = auth.uid());
 
 drop policy if exists "Owner or GM adds campaign member" on public.campaign_members;
 create policy "Owner or GM adds campaign member"
@@ -89,7 +85,8 @@ on public.characters
 for select
 to authenticated
 using (
-  profile_id = auth.uid()
+  user_id = auth.uid()
+  or player_id = auth.uid()
   or public.is_campaign_gm(campaign_id)
 );
 
@@ -98,7 +95,10 @@ create policy "Authenticated user creates own character"
 on public.characters
 for insert
 to authenticated
-with check (profile_id = auth.uid());
+with check (
+  user_id = auth.uid()
+  or player_id = auth.uid()
+);
 
 drop policy if exists "Campaign member or GM reads session" on public.sessions;
 create policy "Campaign member or GM reads session"
