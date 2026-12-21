@@ -1,22 +1,58 @@
+alter table public.campaigns
+  add column if not exists owner_id uuid default auth.uid() references auth.users(id) on delete cascade,
+  add column if not exists is_public boolean not null default false;
+
 alter table public.campaigns enable row level security;
 alter table public.campaign_members enable row level security;
 alter table public.characters enable row level security;
 alter table public.sessions enable row level security;
 
+create or replace function public.is_campaign_member(p_campaign_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.campaign_members cm
+    where cm.campaign_id = p_campaign_id
+      and cm.profile_id = auth.uid()
+  );
+$$;
+
+create or replace function public.is_campaign_gm(p_campaign_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.campaigns c
+    where c.id = p_campaign_id
+      and c.owner_id = auth.uid()
+  )
+  or exists (
+    select 1
+    from public.campaign_members cm
+    where cm.campaign_id = p_campaign_id
+      and cm.profile_id = auth.uid()
+      and cm.role = 'gm'
+  );
+$$;
+
 drop policy if exists "Campaign read by member owner or public" on public.campaigns;
 create policy "Campaign read by member owner or public"
 on public.campaigns
 for select
-to anon, authenticated
+to authenticated
 using (
   is_public = true
   or owner_id = auth.uid()
-  or exists (
-    select 1
-    from public.campaign_members
-    where campaign_members.campaign_id = campaigns.id
-      and campaign_members.profile_id = auth.uid()
-  )
+  or public.is_campaign_member(id)
 );
 
 drop policy if exists "Authenticated owner creates campaign" on public.campaigns;
@@ -38,41 +74,14 @@ create policy "Members read same campaign"
 on public.campaign_members
 for select
 to authenticated
-using (
-  exists (
-    select 1
-    from public.campaign_members as viewer
-    where viewer.campaign_id = campaign_members.campaign_id
-      and viewer.profile_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaigns
-    where campaigns.id = campaign_members.campaign_id
-      and campaigns.owner_id = auth.uid()
-  )
-);
+using (public.is_campaign_gm(campaign_id) or profile_id = auth.uid());
 
 drop policy if exists "Owner or GM adds campaign member" on public.campaign_members;
 create policy "Owner or GM adds campaign member"
 on public.campaign_members
 for insert
 to authenticated
-with check (
-  exists (
-    select 1
-    from public.campaigns
-    where campaigns.id = campaign_members.campaign_id
-      and campaigns.owner_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaign_members as gm
-    where gm.campaign_id = campaign_members.campaign_id
-      and gm.profile_id = auth.uid()
-      and gm.role = 'gm'
-  )
-);
+with check (public.is_campaign_gm(campaign_id));
 
 drop policy if exists "Character owner or campaign GM reads character" on public.characters;
 create policy "Character owner or campaign GM reads character"
@@ -81,19 +90,7 @@ for select
 to authenticated
 using (
   profile_id = auth.uid()
-  or exists (
-    select 1
-    from public.campaigns
-    where campaigns.id = characters.campaign_id
-      and campaigns.owner_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaign_members
-    where campaign_members.campaign_id = characters.campaign_id
-      and campaign_members.profile_id = auth.uid()
-      and campaign_members.role = 'gm'
-  )
+  or public.is_campaign_gm(campaign_id)
 );
 
 drop policy if exists "Authenticated user creates own character" on public.characters;
@@ -109,25 +106,8 @@ on public.sessions
 for select
 to authenticated
 using (
-  exists (
-    select 1
-    from public.campaign_members
-    where campaign_members.campaign_id = sessions.campaign_id
-      and campaign_members.profile_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaigns
-    where campaigns.id = sessions.campaign_id
-      and campaigns.owner_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaign_members
-    where campaign_members.campaign_id = sessions.campaign_id
-      and campaign_members.profile_id = auth.uid()
-      and campaign_members.role = 'gm'
-  )
+  public.is_campaign_member(campaign_id)
+  or public.is_campaign_gm(campaign_id)
 );
 
 drop policy if exists "Campaign GM creates session" on public.sessions;
@@ -135,18 +115,4 @@ create policy "Campaign GM creates session"
 on public.sessions
 for insert
 to authenticated
-with check (
-  exists (
-    select 1
-    from public.campaigns
-    where campaigns.id = sessions.campaign_id
-      and campaigns.owner_id = auth.uid()
-  )
-  or exists (
-    select 1
-    from public.campaign_members
-    where campaign_members.campaign_id = sessions.campaign_id
-      and campaign_members.profile_id = auth.uid()
-      and campaign_members.role = 'gm'
-  )
-);
+with check (public.is_campaign_gm(campaign_id));
