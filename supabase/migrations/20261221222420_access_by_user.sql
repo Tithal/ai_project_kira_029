@@ -3,7 +3,7 @@ alter table public.campaign_members enable row level security;
 alter table public.characters enable row level security;
 alter table public.sessions enable row level security;
 
-create or replace function public.is_campaign_member(p_campaign_id uuid)
+create or replace function public.is_campaign_member(target_campaign_id uuid)
 returns boolean
 language sql
 stable
@@ -13,12 +13,12 @@ as $$
   select exists (
     select 1
     from public.campaign_members cm
-    where cm.campaign_id = p_campaign_id
+    where cm.campaign_id = target_campaign_id
       and cm.user_id = auth.uid()
   );
 $$;
 
-create or replace function public.is_campaign_gm(p_campaign_id uuid)
+create or replace function public.is_campaign_gm(target_campaign_id uuid)
 returns boolean
 language sql
 stable
@@ -28,13 +28,13 @@ as $$
   select exists (
     select 1
     from public.campaigns c
-    where c.id = p_campaign_id
+    where c.id = target_campaign_id
       and c.gm_id = auth.uid()
   )
   or exists (
     select 1
     from public.campaign_members cm
-    where cm.campaign_id = p_campaign_id
+    where cm.campaign_id = target_campaign_id
       and cm.user_id = auth.uid()
       and cm.role = 'gm'
   );
